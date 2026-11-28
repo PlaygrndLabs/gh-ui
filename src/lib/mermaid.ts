@@ -108,8 +108,30 @@ function renderSvg(source: string, dark: boolean) {
   return result
 }
 
-/** Draws each Mermaid block under `root` next to its source, which stays hidden. Returns a cancel function. */
-export function renderDiagrams(root: HTMLElement, dark: boolean) {
+const EXPAND_ICON =
+  '<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M1.75 10a.75.75 0 0 1 .75.75v2.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 0 1.5h-2.5A1.75 1.75 0 0 1 1 13.25v-2.5a.75.75 0 0 1 .75-.75Zm12.5 0a.75.75 0 0 1 .75.75v2.5A1.75 1.75 0 0 1 13.25 15h-2.5a.75.75 0 0 1 0-1.5h2.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 .75-.75ZM2.75 2.5a.25.25 0 0 0-.25.25v2.5a.75.75 0 0 1-1.5 0v-2.5C1 1.784 1.784 1 2.75 1h2.5a.75.75 0 0 1 0 1.5ZM10 1.75a.75.75 0 0 1 .75-.75h2.5c.966 0 1.75.784 1.75 1.75v2.5a.75.75 0 0 1-1.5 0v-2.5a.25.25 0 0 0-.25-.25h-2.5a.75.75 0 0 1-.75-.75Z"></path></svg>'
+
+/** A diagram is drawn to fit its column, which leaves a wide one too small to read: this opens it on its own. */
+function expandButton(open: () => void) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'mermaid-expand'
+  button.title = 'Open full size'
+  button.setAttribute('aria-label', 'Open diagram full size')
+  button.innerHTML = EXPAND_ICON
+  button.addEventListener('click', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    open()
+  })
+  return button
+}
+
+/**
+ * Draws each Mermaid block under `root` next to its source, which stays hidden. Returns a cancel function.
+ * With `onExpand`, each diagram gets a button that hands over its cleaned SVG to show full size.
+ */
+export function renderDiagrams(root: HTMLElement, dark: boolean, onExpand?: (svg: string) => void) {
   const blocks = [...root.querySelectorAll<HTMLElement>('pre[lang="mermaid"]')]
   let cancelled = false
   for (const pre of blocks) {
@@ -121,6 +143,7 @@ export function renderDiagrams(root: HTMLElement, dark: boolean) {
         if (cancelled) return
         const figure = showBeside(holder, 'mermaid-diagram')
         figure.innerHTML = svg
+        if (onExpand) figure.append(expandButton(() => onExpand(svg)))
         holder.hidden = true
       },
       () => {
