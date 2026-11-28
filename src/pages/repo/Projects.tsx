@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ActionList, ActionMenu, CounterLabel, IconButton, Label, PageHeader, RelativeTime, TextInput } from '@primer/react'
-import { TableIcon, ProjectIcon, LinkExternalIcon, SearchIcon } from '@primer/octicons-react'
+import { TableIcon, LinkExternalIcon, SearchIcon } from '@primer/octicons-react'
 import { useGitHub } from '../../lib/github'
 import { useRepo } from '../../lib/repo'
 import { useAgentPageContext } from '../../lib/agent/AgentProvider'
 import { openExternal } from '../../lib/platform'
 import type { ProjectScope } from '../../lib/projects'
-import { Blankslate, ErrorBox, Loading } from '../../components/Bits'
-import { ProjectScreen, scopeHint } from './project/ProjectScreen'
+import { Blankslate, Loading } from '../../components/Bits'
+import { ProjectsError } from '../../components/ProjectsAccessHelp'
+import { ProjectScreen } from './project/ProjectScreen'
 
 type ProjectSort = 'updated' | 'newest' | 'oldest' | 'least-updated' | 'name'
 const PROJECT_SORTS: Array<[ProjectSort, string]> = [
@@ -102,17 +103,9 @@ export function ProjectsPage() {
         {projects.isLoading ? (
           <Loading />
         ) : projects.error ? (
-          scopeHint(projects.error) ? (
-            <div className="projects-empty">
-              <Blankslate icon={<ProjectIcon size={32} />} title="Your token can’t read projects">
-                {scopeHint(projects.error)} Add the scope to your token, or sign in again with the device flow.
-              </Blankslate>
-            </div>
-          ) : (
-            <div className="p-3">
-              <ErrorBox error={projects.error} title="Could not load projects" />
-            </div>
-          )
+          <div className="projects-empty">
+            <ProjectsError error={projects.error} owner={owner} title="Could not load projects" />
+          </div>
         ) : !shown.length ? (
           <div className="projects-empty">
             <Blankslate icon={<TableIcon size={32} />} title="No projects found">
@@ -138,6 +131,10 @@ export function ProjectsPage() {
           ))
         )}
       </div>
+      {/* Only projects linked to this repository are listed; most live under its owner without being linked. */}
+      <p className="projects-owner">
+        These are the projects linked to this repository. <Link to={`/${owner}?tab=projects`}>See all of {owner}’s projects</Link>
+      </p>
     </div>
   )
 }

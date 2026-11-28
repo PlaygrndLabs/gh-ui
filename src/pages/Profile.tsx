@@ -23,13 +23,15 @@ import {
   VerifiedIcon,
 } from '@primer/octicons-react'
 import type { RestEndpointMethodTypes } from '@octokit/rest'
-import { useGitHub, errorMessage } from '../lib/github'
+import { useGitHub } from '../lib/github'
 import { compactNumber, plural } from '../lib/format'
 import { openExternal } from '../lib/platform'
 import { webUrl } from '../lib/links'
-import { isScopeError, projectPath } from '../lib/projects'
+import { projectPath } from '../lib/projects'
+import { projectsBlock, projectsFix } from '../lib/projectsAccess'
 import { useAgentPageContext } from '../lib/agent/AgentProvider'
 import { Blankslate, ErrorBox, Loading, UserAvatar } from '../components/Bits'
+import { ProjectsError } from '../components/ProjectsAccessHelp'
 import { Markdown } from '../components/Markdown'
 import { LANG_COLORS } from './repo/Code'
 
@@ -865,8 +867,6 @@ interface OwnerProject {
 }
 const OWNER_PROJECT = 'number title shortDescription url closed updatedAt'
 
-const needsProjectScope = (err: unknown) => isScopeError(err) || /scope/i.test(errorMessage(err))
-
 function ProjectRows({ owner, kind, list }: { owner: string; kind: 'org' | 'user'; list: OwnerProject[] }) {
   return (
     <>
@@ -905,15 +905,7 @@ function ProjectsTab({ login, kind, count, withOrgs }: { login: string; kind: 'u
     },
   })
   if (projects.isLoading) return <Loading />
-  if (projects.error) {
-    return needsProjectScope(projects.error) ? (
-      <Blankslate icon={<TableIcon size={24} />} title="Projects need the read:project scope">
-        Add the read:project scope (classic token) or Projects read access (fine-grained) to list {login}’s projects.
-      </Blankslate>
-    ) : (
-      <ErrorBox error={projects.error} />
-    )
-  }
+  if (projects.error) return <ProjectsError error={projects.error} owner={kind === 'organization' ? login : undefined} />
   const list = projects.data ?? []
   return (
     <>
@@ -935,36 +927,33 @@ interface OrgWithProjects {
 
 /** The projects of the viewer's organizations, a box per organization: most projects live under one. */
 function OrgProjects() {
-  const { octokit, key } = useGitHub()
+  const { octokit, key, account } = useGitHub()
   const orgs = useQuery({
     queryKey: [key, 'viewer-org-projects'],
     queryFn: async () => {
       type Res = { viewer: { organizations: { nodes: Array<OrgWithProjects | null> } } }
       let res: Res
+      // Why an organization kept its projects back, when GitHub says so.
+      let block: ReturnType<typeof projectsBlock> = null
       try {
         res = await octokit.graphql(`query{ viewer{ organizations(first:50){ nodes{ login avatarUrl projectsV2(first:20, orderBy:{field:UPDATED_AT, direction:DESC}){ totalCount nodes{ ${OWNER_PROJECT} } } } } } }`)
       } catch (e) {
         // One organization refusing the token fails the request but still answers for the others.
         const partial = (e as { data?: Res | null }).data
-        if (needsProjectScope(e) || !partial?.viewer?.organizations) throw e
+        block = projectsBlock(e)
+        // A missing scope is the token's, so no organization answered; the others are one organization's doing.
+        if (block === 'scope' || !partial?.viewer?.organizations) throw e
         res = partial
       }
-      return res.viewer.organizations.nodes.filter((o): o is OrgWithProjects => !!o && (!o.projectsV2 || o.projectsV2.nodes.length > 0))
+      return { block, list: res.viewer.organizations.nodes.filter((o): o is OrgWithProjects => !!o && (!o.projectsV2 || o.projectsV2.nodes.length > 0)) }
     },
   })
   if (orgs.isLoading) return <Loading />
-  if (orgs.error) {
-    return needsProjectScope(orgs.error) ? (
-      <Blankslate icon={<TableIcon size={24} />} title="Organization projects need the read:project scope">
-        Add the read:project scope (classic token) or Projects read access (fine-grained) to list your organizations’ projects.
-      </Blankslate>
-    ) : (
-      <ErrorBox error={orgs.error} />
-    )
-  }
+  if (orgs.error) return <ProjectsError error={orgs.error} />
+  const block = orgs.data?.block
   return (
     <>
-      {(orgs.data ?? []).map((o) => (
+      {(orgs.data?.list ?? []).map((o) => (
         <div key={o.login} className="Box mt-3">
           <div className="Box-header compact flex-center gap-2">
             <UserAvatar login={o.login} src={o.avatarUrl} size={20} square />
@@ -977,7 +966,7 @@ function OrgProjects() {
               </Link>
             )}
           </div>
-          {o.projectsV2 ? <ProjectRows owner={o.login} kind="org" list={o.projectsV2.nodes} /> : <div className="Box-row fg-muted">{o.login} did not let this token read its projects. It may need SSO authorization or access to this organization.</div>}
+          {o.projectsV2 ? <ProjectRows owner={o.login} kind="org" list={o.projectsV2.nodes} /> : <div className="Box-row fg-muted">{block ? projectsFix(block, account, o.login).text : `${o.login} did not let this sign-in read its projects. It may need single sign-on authorization, or the organization’s approval of the app you signed in through.`}</div>}
         </div>
       ))}
     </>
