@@ -153,7 +153,9 @@ function BranchMenu({ repo, errorSlot }: { repo: WorkspaceRepo; errorSlot: HTMLE
 
   const label = (
     <>
-      <GitBranchIcon />
+      <span className="ws-seg-icon">
+        <GitBranchIcon />
+      </span>
       <span className="ws-seg-text">
         <span className="ws-seg-key">{repo.local ? 'Current branch' : current === info.data?.default_branch ? 'Default branch' : 'Branch'}</span>
         <span className="ws-seg-value">{current === 'HEAD' ? 'Detached HEAD' : current}</span>
@@ -241,7 +243,9 @@ function LocationSeg({ repo }: { repo: WorkspaceRepo }) {
   const title = repo.remote ? `${repoWhere(repo)} · ${repo.remote.name}: ${displayRemote(repo.remote.url)}` : repoWhere(repo)
   const body = (
     <>
-      <Icon />
+      <span className="ws-seg-icon">
+        <Icon />
+      </span>
       <span className="ws-seg-text">
         <span className="ws-seg-key">{key}</span>
         <span className="ws-seg-value">{value}</span>
@@ -307,7 +311,9 @@ function SyncButton({ repo, errorSlot }: { repo: WorkspaceRepo; errorSlot: HTMLE
   return (
     <>
       <button type="button" className="ws-seg ws-seg-sync" disabled={syncing} onClick={run}>
-        <Icon className={syncing ? 'ws-spin' : direction === 'both' ? 'ws-sync-both' : undefined} />
+        <span className="ws-seg-icon">
+          <Icon className={syncing ? 'ws-spin' : direction === 'both' ? 'ws-sync-both' : undefined} />
+        </span>
         <span className="ws-seg-text">
           <span className="ws-seg-key">{hint}</span>
           <span className="ws-seg-value">{SYNC_LABEL[action.kind].replace('origin', repo.remote?.name ?? 'origin')}</span>

@@ -89,7 +89,9 @@ export function WorktreeMenu({ repo, folder, errorSlot }: { repo: WorkspaceRepo;
       <ActionMenu open={open} onOpenChange={setOpen} anchorRef={anchor}>
         <ActionMenu.Anchor>
           <button type="button" className="ws-seg ws-seg-worktree" aria-label={`Current worktree: ${folder.name}`}>
-            <FileDirectoryIcon />
+            <span className="ws-seg-icon">
+              <FileDirectoryIcon />
+            </span>
             <span className="ws-seg-text">
               <span className="ws-seg-key">Current worktree</span>
               <span className="ws-seg-value">{folder.name}</span>
