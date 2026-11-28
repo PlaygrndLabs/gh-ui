@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banner, IconButton } from '@primer/react'
-import { LinkExternalIcon, ProjectIcon } from '@primer/octicons-react'
+import { LinkExternalIcon } from '@primer/octicons-react'
 import { useGitHub, errorMessage } from '../../../lib/github'
 import { useAgentPageContext } from '../../../lib/agent/AgentProvider'
 import { isNative, openExternal } from '../../../lib/platform'
@@ -24,17 +24,13 @@ import {
   type ProjectModel,
   type ProjectScope,
 } from '../../../lib/projects'
-import { Blankslate, ErrorBox, Loading } from '../../../components/Bits'
+import { ErrorBox, Loading } from '../../../components/Bits'
+import { ProjectsError } from '../../../components/ProjectsAccessHelp'
 import { Board } from './Board'
 import { FilterBar } from './FilterBar'
 import { Table } from './Table'
 import { ViewTabs } from './ViewTabs'
 import type { ProjectEditor } from './shared'
-
-export function scopeHint(err: unknown) {
-  const msg = String((err as Error)?.message ?? '')
-  return isScopeError(err) || /scope|read:project|INSUFFICIENT/i.test(msg) ? 'Projects need the read:project scope (classic token) or Projects read access (fine-grained).' : null
-}
 
 const WRITE_SCOPE_HINT = 'Editing projects needs the project scope (classic token) or Projects read and write access (fine-grained). Your changes were not saved.'
 
@@ -179,13 +175,7 @@ export function ProjectScreen({ scope }: { scope: ProjectScope }) {
   if (project.error || !meta)
     return (
       <div className="container-xl">
-        {scopeHint(project.error) ? (
-          <Blankslate icon={<ProjectIcon size={32} />} title="Your token can’t read projects">
-            {scopeHint(project.error)}
-          </Blankslate>
-        ) : (
-          <ErrorBox error={project.error ?? new Error('Project not found')} />
-        )}
+        <ProjectsError error={project.error ?? new Error('Project not found')} owner={scope.owner} />
       </div>
     )
 

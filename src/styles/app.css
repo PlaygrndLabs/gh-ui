@@ -1723,6 +1723,10 @@ a.projects-tab[aria-current='page'] { color: var(--fgColor-default); font-weight
 .projects-empty .blankslate h3 { margin: 8px 0 0; font-size: 20px; font-weight: 600; }
 .projects-empty .blankslate p { font-size: 16px; }
 .projects-row { align-items: center; }
+.projects-owner { margin: 12px 0 0; font-size: 13px; color: var(--fgColor-muted); }
+.access-fix { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+.access-command { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 6px 6px 12px; border: 1px solid var(--borderColor-default); border-radius: 6px; background: var(--bgColor-muted); }
+.access-command code { overflow-x: auto; font-size: 13px; white-space: nowrap; user-select: all; }
 
 /* Project views: github.com's board (350px inset columns of cards) and table, and their editing controls. */
 .project-page-title { margin: 0; font-size: 20px; font-weight: 600; }
