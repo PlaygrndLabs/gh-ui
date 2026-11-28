@@ -48,7 +48,9 @@ function Picker<F extends string>({ icon: Glyph, kind, value, placeholder, filte
     <ActionMenu open={open} onOpenChange={setOpen} anchorRef={anchor}>
       <ActionMenu.Anchor>
         <button type="button" className="ws-seg ws-seg-pick" aria-label={`${kind}: ${value}`}>
-          <Glyph />
+          <span className="ws-seg-icon">
+            <Glyph />
+          </span>
           <span className="ws-seg-text">
             <span className="ws-seg-key">{kind}</span>
             <span className="ws-seg-value">{value}</span>

@@ -93,6 +93,14 @@ button.ws-seg:disabled { cursor: default; opacity: 0.75; }
 .ws-seg-text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.25; }
 .ws-seg-key { font-size: 11px; color: var(--ws-chrome-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-seg-value { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Each menu has a color of its own, so the eye finds it before reading its label. The toolbar is graphite in every theme, so these are fixed. */
+.ws-seg-where { --ws-seg-hue: #6cb6ff; }
+.ws-seg-worktree { --ws-seg-hue: #e3b341; }
+.ws-seg-branch { --ws-seg-hue: #56d364; }
+.ws-seg-sync { --ws-seg-hue: #d2a8ff; }
+.ws-seg-pick { --ws-seg-hue: #ff9bce; }
+.ws-seg-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; color: var(--ws-seg-hue, inherit); background: color-mix(in srgb, var(--ws-seg-hue, transparent) 22%, transparent); border-radius: 6px; }
+button.ws-seg[aria-expanded='true'] { box-shadow: inset 0 -2px 0 var(--ws-seg-hue, transparent); }
 .ws-seg-count { flex: none; padding: 1px 7px; font-size: 12px; font-weight: 600; color: #fff; background: #0b63ce; border-radius: 9px; }
 .ws-toolbar-end { display: flex; align-items: center; gap: 4px; margin-left: auto; padding: 0 10px; }
 .ws-search { width: 220px; }
