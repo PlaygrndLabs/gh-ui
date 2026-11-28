@@ -32,6 +32,7 @@ import { projectsBlock, projectsFix } from '../lib/projectsAccess'
 import { useAgentPageContext } from '../lib/agent/AgentProvider'
 import { Blankslate, ErrorBox, Loading, UserAvatar } from '../components/Bits'
 import { ProjectsError } from '../components/ProjectsAccessHelp'
+import { useViewerOrgs } from '../lib/viewerOrgs'
 import { Markdown } from '../components/Markdown'
 import { LANG_COLORS } from './repo/Code'
 
@@ -925,29 +926,39 @@ interface OrgWithProjects {
   projectsV2: { totalCount: number; nodes: OwnerProject[] } | null
 }
 
+/** The most organizations asked about in one request. */
+const ORG_PROJECTS_LIMIT = 30
+
 /** The projects of the viewer's organizations, a box per organization: most projects live under one. */
 function OrgProjects() {
   const { octokit, key, account } = useGitHub()
+  const mine = useViewerOrgs()
+  const asked = (mine.data ?? []).slice(0, ORG_PROJECTS_LIMIT)
   const orgs = useQuery({
-    queryKey: [key, 'viewer-org-projects'],
+    queryKey: [key, 'viewer-org-projects', asked.map((o) => o.login).join(',')],
+    enabled: asked.length > 0,
     queryFn: async () => {
-      type Res = { viewer: { organizations: { nodes: Array<OrgWithProjects | null> } } }
+      // Each organization by name, not viewer.organizations: that list leaves out any GitHub may not tell this sign-in about.
+      type Res = Record<string, Omit<OrgWithProjects, 'login' | 'avatarUrl'> | null>
+      const query = `query(${asked.map((_, i) => `$l${i}:String!`).join(',')}){ ${asked.map((_, i) => `o${i}: organization(login:$l${i}){ projectsV2(first:20, orderBy:{field:UPDATED_AT, direction:DESC}){ totalCount nodes{ ${OWNER_PROJECT} } } }`).join(' ')} }`
       let res: Res
       // Why an organization kept its projects back, when GitHub says so.
       let block: ReturnType<typeof projectsBlock> = null
       try {
-        res = await octokit.graphql(`query{ viewer{ organizations(first:50){ nodes{ login avatarUrl projectsV2(first:20, orderBy:{field:UPDATED_AT, direction:DESC}){ totalCount nodes{ ${OWNER_PROJECT} } } } } } }`)
+        res = await octokit.graphql(query, Object.fromEntries(asked.map((o, i) => [`l${i}`, o.login])))
       } catch (e) {
         // One organization refusing the token fails the request but still answers for the others.
         const partial = (e as { data?: Res | null }).data
         block = projectsBlock(e)
         // A missing scope is the token's, so no organization answered; the others are one organization's doing.
-        if (block === 'scope' || !partial?.viewer?.organizations) throw e
+        if (block === 'scope' || !partial) throw e
         res = partial
       }
-      return { block, list: res.viewer.organizations.nodes.filter((o): o is OrgWithProjects => !!o && (!o.projectsV2 || o.projectsV2.nodes.length > 0)) }
+      const list = asked.map((o, i): OrgWithProjects => ({ ...o, projectsV2: res[`o${i}`]?.projectsV2 ?? null }))
+      return { block, list: list.filter((o) => !o.projectsV2 || o.projectsV2.nodes.length > 0) }
     },
   })
+  if (mine.isLoading) return <Loading />
   if (orgs.isLoading) return <Loading />
   if (orgs.error) return <ProjectsError error={orgs.error} />
   const block = orgs.data?.block

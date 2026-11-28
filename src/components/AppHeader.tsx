@@ -37,6 +37,7 @@ import { useAuth, useAccount } from '../lib/auth'
 import { useSwitchAccount, useIsFocusedPane } from '../lib/TabsProvider'
 import { canReadNotifications } from '../lib/hosts'
 import { useGitHub } from '../lib/github'
+import { useViewerOrgs } from '../lib/viewerOrgs'
 import { AgentOnly, useAgent } from '../lib/agent/AgentProvider'
 import { isNative, openExternal } from '../lib/platform'
 import { useRepoAdvisoryCount, useRepoCounts, useRepoQuery } from '../lib/repo'
@@ -316,13 +317,8 @@ function AccountPanel({ onClose }: { onClose(): void }) {
   const { accounts, active, rejected, signOut } = useAuth()
   const switchTo = useSwitchAccount()
   const navigate = useNavigate()
-  const { octokit, key } = useGitHub()
   // Each opens its profile here, the way to an organization's repositories, people and projects.
-  const orgs = useQuery({
-    queryKey: [key, 'viewer-orgs'],
-    staleTime: 5 * 60_000,
-    queryFn: async () => (await octokit.rest.orgs.listForAuthenticatedUser({ per_page: 100 })).data,
-  })
+  const orgs = useViewerOrgs()
   if (!active) return null
   const { login, host } = active
   const go = (to: string) => {
@@ -403,7 +399,7 @@ function AccountPanel({ onClose }: { onClose(): void }) {
               {orgs.data.map((o) => (
                 <ActionList.Item key={o.login} onSelect={() => go(`/${o.login}`)}>
                   <ActionList.LeadingVisual>
-                    <Avatar src={o.avatar_url} size={16} square alt="" />
+                    <Avatar src={o.avatarUrl} size={16} square alt="" />
                   </ActionList.LeadingVisual>
                   {o.login}
                 </ActionList.Item>
@@ -411,7 +407,7 @@ function AccountPanel({ onClose }: { onClose(): void }) {
             </ActionList.Group>
           </>
         ) : (
-          // None listed (or the token cannot list them): github.com's own page still can.
+          // None found by any route: github.com's own page still lists them.
           <ActionList.Item onSelect={() => external('/settings/organizations')}>
             <ActionList.LeadingVisual>
               <OrganizationIcon />
