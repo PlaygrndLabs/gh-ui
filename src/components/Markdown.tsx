@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -12,6 +12,7 @@ import { openExternal } from '../lib/platform'
 import { encodePath } from '../lib/repo'
 import { highlightLine, languageFor } from '../lib/highlight'
 import { dropRenderLoaders, renderDiagrams } from '../lib/mermaid'
+import { DiagramViewer } from './DiagramViewer'
 
 const PURIFY_CONFIG = {
   ADD_TAGS: ['g-emoji', 'details', 'summary'],
@@ -215,8 +216,11 @@ export function Markdown({ html, text, context, className, emptyText = 'No descr
 
   const { resolvedColorMode } = useTheme()
   const dark = resolvedColorMode === 'night'
+  // The diagram opened full size, as its cleaned SVG.
+  const [diagram, setDiagram] = useState<string | null>(null)
+  const closeDiagram = useCallback(() => setDiagram(null), [])
   useEffect(() => {
-    if (ref.current && clean.includes('lang="mermaid"')) return renderDiagrams(ref.current, dark)
+    if (ref.current && clean.includes('lang="mermaid"')) return renderDiagrams(ref.current, dark, setDiagram)
   }, [clean, dark])
 
   if (needsRender && rendered.isLoading) return <SkeletonText lines={3} />
@@ -230,6 +234,7 @@ export function Markdown({ html, text, context, className, emptyText = 'No descr
     <>
       <div ref={ref} className={`markdown-body ${className ?? ''}`} onClick={intercept} dangerouslySetInnerHTML={{ __html: clean }} />
       {slots.map((slot, i) => createPortal(suggestions?.renderActions?.(i), slot, String(i)))}
+      {diagram && <DiagramViewer svg={diagram} onClose={closeDiagram} />}
     </>
   )
 }

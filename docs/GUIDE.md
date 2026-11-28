@@ -132,7 +132,7 @@ It works through GitHub tools: reading PRs, diffs, files, review threads, checks
 
 - The UI is served from a custom `app://gh-ui` origin with a CSP. Nothing navigates that document or opens another window: links outside the app go to your browser, and in-app links become validated paths in a tab's own router.
 - Rendered markdown comes from GitHub's own HTML and is sanitized again with DOMPurify.
-- Mermaid diagrams are written by whoever wrote the pull request, so they render in a sandboxed frame with no origin and no network access, and only the sanitized SVG reaches the app.
+- Mermaid diagrams are written by whoever wrote the pull request, so they render in a sandboxed frame with no origin and no network access, and only the sanitized SVG reaches the app. Pointing at a diagram shows a button that opens it over the whole window, fitted to it; from there the buttons, `+`, `-` and `0`, a pinch or Ctrl-scroll zoom it, dragging moves it, and Esc closes it.
 - The renderer can only run allow-listed git subcommands inside repositories you added, and never with options that execute programs, write arbitrary files or force-overwrite (`electron/git-policy.cjs`, tested in `electron/git-policy.test.ts`). Your token is given to git only for HTTPS fetch/pull/push/clone to the signed-in host, through an environment-scoped credential helper.
 - Main-process HTTP (device flow, logs) is limited to public HTTPS hosts and drops the token on redirects.
 
