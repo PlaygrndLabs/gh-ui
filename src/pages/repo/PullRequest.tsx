@@ -11,7 +11,7 @@ import { isNative, openExternal } from '../../lib/platform'
 import { plural } from '../../lib/format'
 import { CopyButton, DiffStat, ErrorBox, InlineTitle, Loading, UserLink } from '../../components/Bits'
 import { PullStateLabel } from '../../components/Status'
-import { usePull, useChecks, useReviewComments, useReviewThreads, botThreadsSummary, summarizeChecks, prPrompts, useInvalidatePull } from './pull/data'
+import { usePull, useChecks, useReviewComments, useReviewThreads, botThreadsSummary, summarizeChecks, prPrompts, useInvalidatePull, useKeepPullFresh } from './pull/data'
 import { Conversation } from './pull/Conversation'
 import { FilesChanged } from './pull/Files'
 import { PullCommits } from './pull/Commits'
@@ -73,7 +73,8 @@ function PullRequestView() {
   const agent = useAgent()
   const pull = usePull(owner, repo, number)
   const pr = pull.data
-  const checks = useChecks(owner, repo, pr?.head.sha)
+  useKeepPullFresh(owner, repo, number, pr)
+  const checks = useChecks(owner, repo, pr?.head.sha, pr?.state === 'open')
   const comments = useReviewComments(owner, repo, number)
   const threads = useReviewThreads(owner, repo, number)
   const invalidate = useInvalidatePull(owner, repo, number)
