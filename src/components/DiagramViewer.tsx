@@ -6,13 +6,16 @@ import { clampScale, fitScale, stepScale } from '../lib/diagramZoom'
 
 /** Room kept around a fitted diagram. Matches the canvas padding in markdown.css. */
 const PAD = 24
+/** The smallest the diagram's area gets, so the bar above it keeps its buttons. */
+const MIN_STAGE = { width: 520, height: 240 }
 
 /**
- * A diagram over the whole window: it opens with all of it in view, and zooms and pans from there.
- * `svg` is markup that has already been cleaned (see safeDiagramSvg).
+ * A diagram in a dialog over the page: it opens with all of it in view, the dialog no bigger than the
+ * diagram needs, and zooms and pans from there. `svg` is markup that has already been cleaned (see safeDiagramSvg).
  */
 export function DiagramViewer({ svg, onClose }: { svg: string; onClose(): void }) {
   const root = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const natural = useRef({ width: 1, height: 1 })
@@ -60,6 +63,17 @@ export function DiagramViewer({ svg, onClose }: { svg: string; onClose(): void }
     node.style.maxWidth = 'none'
     node.style.display = 'block'
     scaleNow.current = 1
+    // The dialog starts as big as the window allows, to learn how far the diagram can grow, then closes in around it.
+    const dialog = panel.current
+    const frame = stage.current
+    if (dialog && frame) {
+      dialog.style.width = ''
+      dialog.style.height = ''
+      const to = fitScale(natural.current, { width: frame.clientWidth - PAD * 2, height: frame.clientHeight - PAD * 2 })
+      const chrome = { width: dialog.offsetWidth - frame.clientWidth, height: dialog.offsetHeight - frame.clientHeight }
+      dialog.style.width = `${Math.max(MIN_STAGE.width, Math.ceil(natural.current.width * to) + PAD * 2) + chrome.width}px`
+      dialog.style.height = `${Math.max(MIN_STAGE.height, Math.ceil(natural.current.height * to) + PAD * 2) + chrome.height}px`
+    }
     fit()
   }, [svg, fit])
 
@@ -127,22 +141,24 @@ export function DiagramViewer({ svg, onClose }: { svg: string; onClose(): void }
 
   const percent = Math.round(scale * 100)
   return createPortal(
-    <div className="diagram-viewer" role="dialog" aria-modal="true" aria-label="Diagram" ref={root}>
-      <div className="diagram-viewer-bar">
-        <span className="diagram-viewer-title">Diagram</span>
-        <span className="diagram-viewer-hint">Drag to move. Pinch or Ctrl-scroll to zoom.</span>
-        <IconButton size="small" icon={ZoomOutIcon} aria-label="Zoom out" onClick={() => zoom(stepScale(scaleNow.current, -1))} />
-        <Button size="small" className="diagram-viewer-scale" aria-label={`Zoom ${percent}%. Show at actual size`} onClick={() => zoom(1)}>
-          {percent}%
-        </Button>
-        <IconButton size="small" icon={ZoomInIcon} aria-label="Zoom in" onClick={() => zoom(stepScale(scaleNow.current, 1))} />
-        <Button size="small" onClick={fit}>
-          Fit
-        </Button>
-        <IconButton size="small" variant="invisible" icon={XIcon} aria-label="Close" data-close onClick={onClose} />
-      </div>
-      <div className="diagram-viewer-stage" ref={stage} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
-        <div className="diagram-viewer-canvas" ref={canvas} />
+    <div className="diagram-viewer" ref={root} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="diagram-viewer-panel" role="dialog" aria-modal="true" aria-label="Diagram" ref={panel}>
+        <div className="diagram-viewer-bar">
+          <span className="diagram-viewer-title">Diagram</span>
+          <span className="diagram-viewer-hint">Drag to move. Pinch or Ctrl-scroll to zoom.</span>
+          <IconButton size="small" icon={ZoomOutIcon} aria-label="Zoom out" onClick={() => zoom(stepScale(scaleNow.current, -1))} />
+          <Button size="small" className="diagram-viewer-scale" aria-label={`Zoom ${percent}%. Show at actual size`} onClick={() => zoom(1)}>
+            {percent}%
+          </Button>
+          <IconButton size="small" icon={ZoomInIcon} aria-label="Zoom in" onClick={() => zoom(stepScale(scaleNow.current, 1))} />
+          <Button size="small" onClick={fit}>
+            Fit
+          </Button>
+          <IconButton size="small" variant="invisible" icon={XIcon} aria-label="Close" data-close onClick={onClose} />
+        </div>
+        <div className="diagram-viewer-stage" ref={stage} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+          <div className="diagram-viewer-canvas" ref={canvas} />
+        </div>
       </div>
     </div>,
     document.body,
