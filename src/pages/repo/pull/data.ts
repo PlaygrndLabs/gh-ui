@@ -1,18 +1,49 @@
+import { useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useGitHub, FULL_BODY, fetchReviewThreads, fetchPullReviewState, type PullRequest, type ReviewComment } from '../../../lib/github'
 import type { LooseEvent } from '../../../components/Timeline'
 import { isBot } from '../../../components/Bits'
 import { anchorKey, lineAnchor } from '../../../components/DiffView'
 import { parsePatch } from '../../../lib/diff'
+import { pullStamp, stalePullParts, type PullStamp } from './status'
+
+/** How often the page asks GitHub whether an open pull request changed, and one that is closed. */
+const PULL_CHECK = 20_000
+const CLOSED_PULL_CHECK = 60_000
 
 export function usePull(owner: string, repo: string, number: number) {
   const { octokit, key } = useGitHub()
   return useQuery({
     queryKey: [key, 'pull', owner, repo, number],
     queryFn: async () => (await octokit.rest.pulls.get({ owner, repo, pull_number: number, ...FULL_BODY })).data as PullRequest & { body_html?: string },
-    // mergeable is computed lazily by GitHub; poll until it settles.
-    refetchInterval: (q) => (q.state.data && q.state.data.state === 'open' && q.state.data.mergeable === null ? 3000 : false),
+    // Asked again by itself, so a push or a comment from elsewhere shows up without Refresh (see useKeepPullFresh).
+    // mergeable is computed lazily by GitHub; that is asked more often until it settles.
+    refetchInterval: (q) => {
+      const d = q.state.data
+      if (!d) return false
+      if (d.state === 'open' && d.mergeable === null) return 3000
+      return d.state === 'open' ? PULL_CHECK : CLOSED_PULL_CHECK
+    },
   })
+}
+
+/** Reloads the rest of an open pull request's page when the pull request itself turns out to have changed. */
+export function useKeepPullFresh(owner: string, repo: string, number: number, pr: PullRequest | undefined) {
+  const qc = useQueryClient()
+  const { key } = useGitHub()
+  const seen = useRef<{ id: string; stamp: PullStamp } | null>(null)
+  const stamp = pr ? pullStamp(pr) : null
+  const { updatedAt, head, base } = stamp ?? {}
+  useEffect(() => {
+    if (!updatedAt || !head || !base) return
+    const id = [key, owner, repo, number].join('/')
+    const was = seen.current?.id === id ? seen.current.stamp : null
+    const now = { updatedAt, head, base }
+    seen.current = { id, stamp: now }
+    if (!was) return
+    // A change made here has already asked for these; that request is left to finish rather than started over.
+    for (const part of stalePullParts(was, now)) void qc.invalidateQueries({ queryKey: [key, part, owner, repo, number] }, { cancelRefetch: false })
+  }, [qc, key, owner, repo, number, updatedAt, head, base])
 }
 
 export function useTimeline(owner: string, repo: string, number: number) {
@@ -81,7 +112,8 @@ export function diffLineMap(files: Array<{ filename: string; patch?: string | nu
   return m
 }
 
-export function useChecks(owner: string, repo: string, sha: string | undefined) {
+/** `live` keeps asking after the checks settle, for a pull request that may still get a re-run or a late check. */
+export function useChecks(owner: string, repo: string, sha: string | undefined, live = false) {
   const { octokit, key } = useGitHub()
   return useQuery({
     queryKey: [key, 'checks', owner, repo, sha],
@@ -96,7 +128,7 @@ export function useChecks(owner: string, repo: string, sha: string | undefined) 
     refetchInterval: (q) => {
       const d = q.state.data
       const pending = d && (d.runs.some((r) => r.status !== 'completed') || d.statuses.some((s) => s.state === 'pending'))
-      return pending ? 10_000 : false
+      return pending ? 10_000 : live ? 60_000 : false
     },
   })
 }
@@ -170,4 +202,4 @@ export function prPrompts(owner: string, repo: string, pr: PullRequest) {
   }
 }
 
-export { actionsIds, reviewStanding, rerunTargets } from './status'
+export { actionsIds, reviewStanding, rerunTargets, pullStamp, stalePullParts } from './status'

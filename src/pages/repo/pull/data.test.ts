@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reviewStanding, rerunTargets, readiness } from './status'
+import { reviewStanding, rerunTargets, readiness, pullStamp, stalePullParts } from './status'
 
 describe('rerunTargets', () => {
   const run = (id: number, status: string, conclusion: string | null, details_url?: string) => ({ id, status, conclusion, details_url })
@@ -43,4 +43,20 @@ describe('readiness', () => {
   })
   it('points at Update branch when that is all that is missing', () => expect(readiness({ ...open, mergeableState: 'behind' })).toMatchObject({ tone: 'attention', title: 'Update branch to merge' }))
   it('waits on running checks', () => expect(readiness({ ...open, mergeableState: 'unstable', checks: { failed: 0, pending: 2, total: 3 } }).title).toBe('Checks are running'))
+})
+
+describe('stalePullParts', () => {
+  const at = { updatedAt: '2026-01-01T00:00:00Z', head: 'aaa', base: 'bbb' }
+  it('reloads nothing while the pull request is as it was', () => expect(stalePullParts(at, { ...at })).toEqual([]))
+  it('reloads the conversation after a comment, a review or a label', () => {
+    const parts = stalePullParts(at, { ...at, updatedAt: '2026-01-01T00:05:00Z' })
+    expect(parts).toEqual(['timeline', 'review-comments', 'review-threads', 'review-state', 'reviews'])
+  })
+  it('reloads the diff and the commits too after a push or a new base', () => {
+    expect(stalePullParts(at, { ...at, head: 'ccc' })).toEqual(expect.arrayContaining(['timeline', 'pull-files', 'pull-commits']))
+    expect(stalePullParts(at, { ...at, base: 'ddd' })).toEqual(expect.arrayContaining(['pull-files', 'pull-commits']))
+  })
+  it('reads the stamp off a pull request', () => {
+    expect(pullStamp({ updated_at: at.updatedAt, head: { sha: 'aaa' }, base: { sha: 'bbb' } })).toEqual(at)
+  })
 })

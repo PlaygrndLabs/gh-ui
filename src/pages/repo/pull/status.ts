@@ -85,3 +85,24 @@ export function readiness(pr: ReadinessInput): Readiness {
   if (pr.mergeable === null || ms === 'unknown') return { ...base, tone: 'attention', title: 'Checking whether this can merge…' }
   return { ...base, tone: 'success', title: 'Ready to merge' }
 }
+
+/** What of a pull request the page compares between two answers from GitHub. */
+export interface PullStamp {
+  updatedAt: string
+  head: string
+  base: string
+}
+
+export const pullStamp = (pr: { updated_at: string; head: { sha: string }; base: { sha: string } }): PullStamp => ({ updatedAt: pr.updated_at, head: pr.head.sha, base: pr.base.sha })
+
+/**
+ * The lists to load again after a pull request changed, by the name each is kept under. A push or a new base
+ * changes the diff and the commits; anything else GitHub counts as an update (a comment, a review, a label)
+ * only the conversation. The checks follow the head commit by themselves.
+ */
+export function stalePullParts(was: PullStamp, now: PullStamp): string[] {
+  const code = was.head !== now.head || was.base !== now.base
+  if (!code && was.updatedAt === now.updatedAt) return []
+  const talk = ['timeline', 'review-comments', 'review-threads', 'review-state', 'reviews']
+  return code ? [...talk, 'pull-files', 'pull-commits'] : talk
+}
