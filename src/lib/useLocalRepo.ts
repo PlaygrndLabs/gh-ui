@@ -184,9 +184,10 @@ export function useLocalRepo(repo: LocalRepo | null) {
 
   /**
    * Git refuses a switch that would overwrite uncommitted changes, so that one offers to stash them first. `unfetched`
-   * marks a branch only the remote has so far, which is fetched before the switch.
+   * marks a branch only the remote has so far, which is fetched before the switch. `after` runs once the branch is
+   * checked out; its failure leaves the switch standing, and what's still to do shows in the toolbar.
    */
-  const switchBranch = (name: string, unfetched = false) =>
+  const switchBranch = (name: string, unfetched = false, after?: () => Promise<unknown>) =>
     unqueued.mutate(async () => {
       const switchTo = () => (unfetched ? git!.switchToRemote(name) : git!.switchTo(name))
       setSwitching(id, name)
@@ -211,6 +212,7 @@ export function useLocalRepo(repo: LocalRepo | null) {
           })
         }
         await showSwitched(name)
+        if (after) await after().catch(() => undefined)
         // The new branch's upstream and how far it is from it come with this read.
         await qc.refetchQueries({ queryKey: ['local-status', id], exact: true })
       } finally {
