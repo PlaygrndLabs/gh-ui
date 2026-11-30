@@ -130,6 +130,25 @@ describe('parseBranches', () => {
     expect(branches[0]).toMatchObject({ current: true, upstream: 'origin/main', ahead: 1, behind: 2, gone: false })
     expect(branches[2]).toMatchObject({ gone: true, ahead: 0, behind: 0 })
   })
+
+  it('counts a branch as new as the newer of its local and remote commits', () => {
+    const out = [
+      line('refs/heads/main', 'origin/main', '', 'a1', '2026-01-01T00:00:00Z', '*'),
+      line('refs/heads/behind', 'origin/behind', 'behind 3', 'b1', '2026-01-02T00:00:00Z', ' '),
+      line('refs/heads/mine', '', '', 'c1', '2026-01-05T00:00:00Z', ' '),
+      line('refs/remotes/origin/behind', '', '', 'b9', '2026-01-09T00:00:00Z', ' '),
+      line('refs/remotes/origin/theirs', '', '', 'd1', '2026-01-07T00:00:00Z', ' '),
+    ].join('\n')
+    const branches = parseBranches(out)
+    expect(branches.map((b) => b.name)).toEqual(['main', 'behind', 'theirs', 'mine'])
+    // The date stays the commit that's here.
+    expect(branches[1]).toMatchObject({ location: 'both', sha: 'b1', date: '2026-01-02T00:00:00Z' })
+  })
+
+  it('orders by the moment, not by how the date is written', () => {
+    const out = [line('refs/heads/early', '', '', 'a1', '2026-01-02T01:00:00+05:00', ' '), line('refs/heads/late', '', '', 'b1', '2026-01-01T23:00:00-05:00', ' ')].join('\n')
+    expect(parseBranches(out).map((b) => b.name)).toEqual(['late', 'early'])
+  })
 })
 
 describe('parseWorktrees', () => {

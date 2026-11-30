@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addGitHubRepo, buildWorkspaceRepos, githubKey, removeGitHubRepo, syncAction, syncDirection, workspacePath, type GitHubRepoRef } from './workspace'
+import { addGitHubRepo, buildWorkspaceRepos, githubKey, removeGitHubRepo, syncAction, syncDirection, workspacePath, type GitHubRepoRef, byNewestAfterDefault } from './workspace'
 import type { LocalRepo } from './platform'
 
 const folder = (id: string, addedAt: number, remoteUrl = '') => ({ repo: { id, path: `/code/${id}`, name: id, addedAt } satisfies LocalRepo, remoteUrl })
@@ -108,5 +108,16 @@ describe('syncAction', () => {
     expect(syncAction('both', status('origin/x', 1, 2))).toEqual({ kind: 'pull', count: 2 })
     expect(syncAction('both', status('origin/x', 1))).toEqual({ kind: 'push', count: 1 })
     expect(syncAction('both', status('origin/x'))).toEqual({ kind: 'fetch', count: 0 })
+  })
+})
+
+describe('byNewestAfterDefault', () => {
+  const b = (name: string, date = '') => ({ name, date })
+  it('puts the default branch first, then the most recently committed to', () => {
+    const list = [b('alpha', '2026-01-01T00:00:00Z'), b('main', '2025-06-01T00:00:00Z'), b('zeta', '2026-03-01T00:00:00Z'), b('beta', '2026-02-01T00:00:00Z')]
+    expect(byNewestAfterDefault(list, 'main').map((x) => x.name)).toEqual(['main', 'zeta', 'beta', 'alpha'])
+  })
+  it('keeps branches with no date in name order, after the dated ones', () => {
+    expect(byNewestAfterDefault([b('b'), b('a'), b('main'), b('c', '2026-01-01T00:00:00Z')], 'main').map((x) => x.name)).toEqual(['main', 'c', 'a', 'b'])
   })
 })
