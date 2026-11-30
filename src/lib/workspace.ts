@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useGitHub } from './github'
 import { isGitHubRemote, parseRemote, remoteProvider } from './links'
-import { localGit, primaryRemote, type BranchState } from './git'
+import { dateTime, localGit, primaryRemote, type BranchState } from './git'
 import { native, type LocalRepo } from './platform'
 import { useSharedPref } from './storage'
 
@@ -145,7 +145,15 @@ export function useWorkspaceRepos() {
   }
 }
 
-/** Branches of a repository that has no folder here, default branch first. */
+/** The default branch, then the rest by their latest commit, newest first. A branch with no date known goes last. */
+export function byNewestAfterDefault<T extends { name: string; date: string }>(branches: T[], defaultBranch: string): T[] {
+  return [...branches].sort((a, b) => Number(b.name === defaultBranch) - Number(a.name === defaultBranch) || dateTime(b.date) - dateTime(a.date) || a.name.localeCompare(b.name))
+}
+
+/** The most branches the menu asks GitHub for. */
+const MAX_REMOTE_BRANCHES = 5000
+
+/** Branches of a repository that has no folder here: the default branch, then the most recently committed to. */
 export function useRemoteBranches(repo: WorkspaceRepo) {
   const { octokit, key, account } = useGitHub()
   const github = repo.github && repo.github.host.toLowerCase() === account.host.toLowerCase() ? repo.github : null
@@ -153,17 +161,34 @@ export function useRemoteBranches(repo: WorkspaceRepo) {
     queryKey: [key, 'workspace-branches', github?.owner, github?.repo],
     enabled: !repo.local && !repo.pending && !!github,
     queryFn: async () => {
+      const remote = (name: string, sha: string, date: string): BranchState => ({ name, current: false, location: 'remote', upstream: null, ahead: 0, behind: 0, gone: false, sha, date, worktree: null })
       // Every page, not just the first 100: a repository with many branches would otherwise hide most of them from the menu's filter.
+      // GitHub lists branches by name whatever order it's asked for, and only this query says when each was last committed to.
+      const listDated = async () => {
+        const out: BranchState[] = []
+        let after: string | null = null
+        do {
+          const res: { repository: { refs: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<{ name: string; target: { oid: string; committedDate?: string } | null }> } } } = await octokit.graphql(
+            `query($owner:String!,$repo:String!,$after:String){ repository(owner:$owner,name:$repo){ refs(refPrefix:"refs/heads/", first:100, after:$after){ pageInfo{ hasNextPage endCursor } nodes{ name target{ oid ... on Commit { committedDate } } } } } }`,
+            { owner: github!.owner, repo: github!.repo, after },
+          )
+          const refs = res.repository.refs
+          for (const b of refs.nodes) out.push(remote(b.name, b.target?.oid ?? '', b.target?.committedDate ?? ''))
+          after = refs.pageInfo.hasNextPage ? refs.pageInfo.endCursor : null
+        } while (after && out.length < MAX_REMOTE_BRANCHES)
+        return out
+      }
+      // The plain list has no dates, so its branches stay in GitHub's order, by name. It's what a sign-in that can't use that query gets.
       const listAll = async () => {
         const out: BranchState[] = []
         for await (const page of octokit.paginate.iterator(octokit.rest.repos.listBranches, { owner: github!.owner, repo: github!.repo, per_page: 100 })) {
-          for (const b of page.data) out.push({ name: b.name, current: false, location: 'remote', upstream: null, ahead: 0, behind: 0, gone: false, sha: b.commit.sha, date: '', worktree: null })
-          if (out.length >= 5000) break
+          for (const b of page.data) out.push(remote(b.name, b.commit.sha, ''))
+          if (out.length >= MAX_REMOTE_BRANCHES) break
         }
         return out
       }
-      const [info, list] = await Promise.all([octokit.rest.repos.get({ owner: github!.owner, repo: github!.repo }), listAll()])
-      return list.sort((a, b) => Number(b.name === info.data.default_branch) - Number(a.name === info.data.default_branch))
+      const [info, list] = await Promise.all([octokit.rest.repos.get({ owner: github!.owner, repo: github!.repo }), listDated().catch(listAll)])
+      return byNewestAfterDefault(list, info.data.default_branch)
     },
   })
 }

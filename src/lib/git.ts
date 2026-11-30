@@ -108,7 +108,14 @@ export function parseCommitLog(out: string): LogEntry[] {
 
 const BRANCH_FORMAT = '--format=%(refname)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(objectname:short)%1f%(committerdate:iso-strict)%1f%(HEAD)%1f%(worktreepath)'
 
-/** Parses `git branch --all` in BRANCH_FORMAT into one entry per branch name, the current one first and then the newest. */
+/** When a commit date from git or GitHub was, for sorting; 0 for none. Offsets differ between commits, so the text itself can't be compared. */
+export const dateTime = (date: string) => Date.parse(date) || 0
+
+/**
+ * Parses `git branch --all` in BRANCH_FORMAT into one entry per branch name, the current one first and then the
+ * newest. A branch that is here and on the remote counts as new as the newer of the two, so one a teammate just
+ * pushed to isn't buried by the old copy on this Mac.
+ */
 export function parseBranches(out: string, remote = 'origin'): BranchState[] {
   const remotePrefix = `refs/remotes/${remote}/`
   const local = new Map<string, BranchState>()
@@ -138,10 +145,14 @@ export function parseBranches(out: string, remote = 'origin'): BranchState[] {
       if (name !== 'HEAD') remoteOnly.set(name, { name, current: false, location: 'remote', upstream: null, ahead: 0, behind: 0, gone: false, sha, date, worktree: null })
     }
   }
+  const updated = new Map<string, number>()
   for (const [name, branch] of local) {
+    const remote = remoteOnly.get(name)
+    updated.set(name, Math.max(dateTime(branch.date), dateTime(remote?.date ?? '')))
     if (remoteOnly.delete(name)) branch.location = 'both'
   }
-  return [...local.values(), ...remoteOnly.values()].sort((a, b) => Number(b.current) - Number(a.current) || b.date.localeCompare(a.date) || a.name.localeCompare(b.name))
+  const time = (b: BranchState) => updated.get(b.name) ?? dateTime(b.date)
+  return [...local.values(), ...remoteOnly.values()].sort((a, b) => Number(b.current) - Number(a.current) || time(b) - time(a) || a.name.localeCompare(b.name))
 }
 
 /** `git ls-remote --heads` as branch name → commit. */
