@@ -381,6 +381,17 @@ describe('one tab per repository', () => {
     expect(navigationTarget(state('/search?q=a'), 't0', '/settings')).toEqual({ kind: 'stay' })
   })
 
+  it('opens a project’s items in their repository’s tab, leaving the project open', () => {
+    expect(navigationTarget(state('/orgs/acme/projects/3'), 't0', '/acme/web/issues/7')).toEqual({ kind: 'open' })
+    expect(navigationTarget(state('/users/lena/projects/1/views/2'), 't0', '/acme/web/pull/9')).toEqual({ kind: 'open' })
+    expect(navigationTarget(state('/orgs/acme/projects/3', '/acme/web'), 't0', '/acme/web/issues/7')).toEqual({ kind: 'focus', id: 't1' })
+    // Its own views and other pages outside a repository still replace it.
+    expect(navigationTarget(state('/orgs/acme/projects/3'), 't0', '/orgs/acme/projects/3/views/2')).toEqual({ kind: 'stay' })
+    expect(navigationTarget(state('/orgs/acme/projects/3'), 't0', '/acme')).toEqual({ kind: 'stay' })
+    // The list of projects is not a project.
+    expect(navigationTarget(state('/orgs/acme/people'), 't0', '/acme/web')).toEqual({ kind: 'stay' })
+  })
+
   it('opens pages outside a repository in their own tab, reusing one on that page', () => {
     expect(navigationTarget(state('/acme/web'), 't0', '/settings')).toEqual({ kind: 'open' })
     expect(navigationTarget(state('/acme/web', '/settings'), 't0', '/settings/agent')).toEqual({ kind: 'open' })

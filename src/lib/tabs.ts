@@ -472,9 +472,17 @@ export function findRepoTab(state: TabsState, key: string | null): Tab | undefin
 
 export type NavigationTarget = { kind: 'stay' } | { kind: 'focus'; id: string } | { kind: 'open' }
 
+/** An organization's or a person's project: /orgs/<name>/projects/<n> and /users/<name>/projects/<n>, with any view. */
+function isProjectPage(url: string): boolean {
+  const [scope, , section] = pathParts(url)
+  return (scope === 'orgs' || scope === 'users') && section === 'projects'
+}
+
 /**
  * Where a link clicked in a tab should land. A repository's pages stay in its one tab, so going to another repository
  * moves to that tab, and a page outside any repository gets its own. A tab on no repository can become one, as a browser's would.
+ * A project is the exception: it's a list worked down item by item, so an item opens in its repository's tab and the
+ * project stays where it was, filter, view and scroll.
  */
 export function navigationTarget(state: TabsState, fromId: string, path: string): NavigationTarget {
   const from = state.tabs.find((t) => t.id === fromId)
@@ -484,7 +492,7 @@ export function navigationTarget(state: TabsState, fromId: string, path: string)
   if (key && key === fromKey) return { kind: 'stay' }
   const other = key ? findRepoTab(state, key) : state.tabs.find((t) => !repoKeyFromUrl(t.url) && pathnameOf(t.url) === pathnameOf(path))
   if (other && other.id !== fromId) return { kind: 'focus', id: other.id }
-  return fromKey ? { kind: 'open' } : { kind: 'stay' }
+  return fromKey || (key && isProjectPage(from.url)) ? { kind: 'open' } : { kind: 'stay' }
 }
 
 /** Tabs saved before there was one per repository: the first of each stays, and the active one follows it. */
