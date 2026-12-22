@@ -4,6 +4,7 @@
 
 import type { Octokit } from '@octokit/rest'
 import { native } from './platform'
+import { githubBlame, parsePorcelainBlame, type BlameRange } from './blame'
 import { base64ToBytes } from './sealedBox'
 
 export type FileVersion = 'before' | 'after'
@@ -47,6 +48,10 @@ export interface FileSource {
   live?: boolean
   /** owner/repo, for #123 and @mentions in a Markdown preview. */
   context?: string
+  /** Who last changed each line of the file as it is after the change, or null when that can't be told. */
+  blame?(path: string): Promise<BlameRange[] | null>
+  /** The app's page for one of this source's commits, when it has one. */
+  commitPath?(sha: string): string
 }
 
 /** A revision now, or one that takes a request to find (a merge base), asked for only when a preview needs it. */
@@ -87,6 +92,11 @@ export function githubSource(octokit: Octokit, owner: string, repo: string, revs
         throw err
       }
     },
+    async blame(path) {
+      const ref = await at.after()
+      return ref ? githubBlame(octokit, owner, repo, ref, path) : null
+    },
+    commitPath: (sha) => `/${owner}/${repo}/commit/${sha}`,
   }
 }
 
@@ -118,6 +128,14 @@ export function localSource(repoId: string, revs: { before: Rev | null; after: R
         if (bytes) return bytes
       }
       return null
+    },
+    async blame(path) {
+      if (!native) return null
+      const rev = worktree ? null : await after[0]()
+      if (!worktree && !rev) return null
+      // A file git doesn't know yet (untracked) has nobody to name: git says so by failing.
+      const res = await native.git(repoId, ['blame', '--porcelain', ...(rev ? [rev] : []), '--', path])
+      return res.code === 0 ? parsePorcelainBlame(res.stdout) : null
     },
   }
 }

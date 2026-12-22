@@ -33,6 +33,7 @@ import { useGitHub, decodeBase64, encodeBase64, errorMessage } from '../../lib/g
 import { useRepo, useRefPath, encodePath } from '../../lib/repo'
 import { compactNumber, copyText, firstLine, formatBytes, shortSha, plural } from '../../lib/format'
 import { highlightLines, languageFor } from '../../lib/highlight'
+import { githubBlame } from '../../lib/blame'
 import { AgentOnly, useAgent, useAgentPageContext } from '../../lib/agent/AgentProvider'
 import { isNative, openExternal } from '../../lib/platform'
 import { appPathFromUrl, webUrl } from '../../lib/links'
@@ -1052,12 +1053,6 @@ async function downloadFile(name: string, url: string | null, text: string | nul
 
 type BlobView = 'preview' | 'code' | 'blame'
 
-interface BlameRange {
-  startingLine: number
-  endingLine: number
-  commit: { oid: string; messageHeadline: string; committedDate: string; author: { name: string | null; email: string | null; avatarUrl: string | null; user: { login: string } | null } | null }
-}
-
 /** github.com's blame recency buckets: the commit's age as a share of the repository's age (capped at two years). */
 const BLAME_BUCKETS = [0.007, 0.014, 0.03, 0.049, 0.084, 0.14, 0.23, 0.38, 0.62]
 function blameColor(committed: string, repoCreated: string) {
@@ -1092,15 +1087,7 @@ function BlameView({ owner, repo, refName, path, lines }: { owner: string; repo:
   const blame = useQuery({
     queryKey: [key, 'blame', owner, repo, refName, path],
     staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const fields = `blame(path:$path){ ranges{ startingLine endingLine commit{ oid messageHeadline committedDate author{ name email avatarUrl user{ login } } } } }`
-      const res: { repository: { object: { blame?: { ranges: BlameRange[] }; target?: { blame?: { ranges: BlameRange[] } } } | null } } = await octokit.graphql(
-        `query($owner:String!,$repo:String!,$expr:String!,$path:String!){ repository(owner:$owner,name:$repo){ object(expression:$expr){ ... on Commit { ${fields} } ... on Tag { target { ... on Commit { ${fields} } } } } } }`,
-        { owner, repo, expr: refName, path },
-      )
-      const obj = res.repository.object
-      return obj?.blame?.ranges ?? obj?.target?.blame?.ranges ?? []
-    },
+    queryFn: () => githubBlame(octokit, owner, repo, refName, path),
   })
   if (blame.isLoading) return <Loading />
   if (blame.error) {
@@ -1116,22 +1103,22 @@ function BlameView({ owner, repo, refName, path, lines }: { owner: string; repo:
       <table className="blob-table blame-table">
         <tbody>
           {(blame.data ?? []).flatMap((r) => {
-            const span = r.endingLine - r.startingLine + 1
-            const login = r.commit.author?.user?.login
+            const span = r.end - r.start + 1
+            const c = r.commit
             return Array.from({ length: span }, (_, i) => {
-              const n = r.startingLine + i
+              const n = r.start + i
               return (
                 <tr key={n} id={`L${n}`} className={`blob-line${i === 0 ? ' blame-hunk' : ''}`}>
-                  {i === 0 && <td className="blame-age" rowSpan={span} style={{ backgroundColor: blameColor(r.commit.committedDate, repoData.created_at) }} />}
+                  {i === 0 && <td className="blame-age" rowSpan={span} style={{ backgroundColor: blameColor(c.date, repoData.created_at) }} />}
                   {i === 0 && (
                     <td className="blame-commit" rowSpan={span}>
                       <div className="blame-commit-row">
                         <span className="blame-date">
-                          <RelativeTime date={new Date(r.commit.committedDate)} />
+                          <RelativeTime date={new Date(c.date)} />
                         </span>
-                        <UserAvatar login={login} name={r.commit.author?.name} email={r.commit.author?.email} src={r.commit.author?.avatarUrl} size={16} />
-                        <Link to={`/${owner}/${repo}/commit/${r.commit.oid}`} className="blame-msg" title={r.commit.messageHeadline}>
-                          {r.commit.messageHeadline}
+                        <UserAvatar login={c.login} name={c.name} email={c.email} src={c.avatarUrl} size={16} />
+                        <Link to={`/${owner}/${repo}/commit/${c.sha}`} className="blame-msg" title={c.summary}>
+                          {c.summary}
                         </Link>
                       </div>
                     </td>

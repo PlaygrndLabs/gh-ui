@@ -17,7 +17,7 @@ import { useRepoQuery } from '../../lib/repo'
 import { hostName, useRemoteBranches, type WorkspaceRepo } from '../../lib/workspace'
 import { CopyButton, Loading, UserAvatar } from '../../components/Bits'
 import { UserCard } from '../../components/UserCard'
-import { FileDiffBox } from '../../components/DiffView'
+import { FileDiffBox, LineAuthorsToggle } from '../../components/DiffView'
 import { githubSource, localSource, WORKING_TREE, type FileSource, type Rev } from '../../lib/filePreview'
 import { SplitPane } from '../../components/SplitPane'
 import { PublishDialog } from '../../components/WorkspaceHeader'
@@ -797,7 +797,7 @@ export function BranchesWorkspace({ repo }: { repo: WorkspaceRepo }) {
           {openSubmodule.error ? <div className="error-box mt-2">{errorMessage(openSubmodule.error)}</div> : null}
         </div>
       ) : (
-        <div className="ws-scroll ws-diff">{diff.isLoading ? <Loading /> : diff.data?.file ? <LocalFileDiff file={diff.data.file} split={split} eager source={worktreeSource} /> : <p className="ws-note">No textual changes to show.</p>}</div>
+        <div className="ws-scroll ws-diff">{diff.isLoading ? <Loading /> : diff.data?.file ? <LocalFileDiff file={diff.data.file} split={split} eager source={worktreeSource} authorsToggle /> : <p className="ws-note">No textual changes to show.</p>}</div>
       )}
     </div>
   ) : showCompare && base && branch ? (
@@ -963,7 +963,7 @@ export function BranchesWorkspace({ repo }: { repo: WorkspaceRepo }) {
 }
 
 // A diff can be thousands of table rows. It only redraws when the diff itself changes.
-const LocalFileDiff = memo(function LocalFileDiff({ file, split, eager, source }: { file: FileDiff; split: boolean; eager?: boolean; source?: FileSource | null }) {
+const LocalFileDiff = memo(function LocalFileDiff({ file, split, eager, source, authorsToggle }: { file: FileDiff; split: boolean; eager?: boolean; source?: FileSource | null; authorsToggle?: boolean }) {
   // In a commit, a comparison or a stash a submodule is one of the files: its commits are named instead of diffed.
   const submodule = submoduleChange(file, null)
   if (submodule) return <SubmoduleDiffBox path={file.newPath} change={submodule} />
@@ -973,6 +973,7 @@ const LocalFileDiff = memo(function LocalFileDiff({ file, split, eager, source }
       source={source}
       file={{ path: file.newPath, previousPath: file.oldPath !== file.newPath ? file.oldPath : null, status: file.status, additions: file.additions, deletions: file.deletions, patch: file.binary ? null : file.patch }}
       split={split}
+      actions={authorsToggle ? <LineAuthorsToggle /> : undefined}
     />
   )
 })
@@ -1032,6 +1033,7 @@ function CommitFiles({ files, split, source }: { files: FileDiff[]; split: boole
     <div className="ws-commit-files">
       <div className="ws-commit-files-head">
         {files.length} changed {files.length === 1 ? 'file' : 'files'}
+        {source?.blame && <LineAuthorsToggle />}
       </div>
       <div className="ws-scroll">
         {files.map((f, i) => {

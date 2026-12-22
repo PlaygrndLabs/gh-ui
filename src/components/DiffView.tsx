@@ -1,9 +1,14 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { Button, IconButton, SegmentedControl, Tooltip } from '@primer/react'
-import { ChevronDownIcon, ChevronRightIcon, CodeIcon, FileMediaIcon, PlusIcon } from '@primer/octicons-react'
+import { AlertIcon, ChevronDownIcon, ChevronRightIcon, CodeIcon, DotFillIcon, FileMediaIcon, PeopleIcon, PlusIcon } from '@primer/octicons-react'
 import { hunkIndexOf, lineOn, parsePatch, rangeContains, selectLines, type DiffLine, type DiffSide, type LineRange, type LineSelection } from '../lib/diff'
 import { highlightLine, languageFor } from '../lib/highlight'
-import { DiffStat, CopyButton } from './Bits'
+import { DiffStat, CopyButton, UserAvatar } from './Bits'
+import { ageLabel, blameLookup, blameMarks, UNCOMMITTED, type BlameMark, type BlameRange } from '../lib/blame'
+import { shortSha } from '../lib/format'
+import { useSharedPref } from '../lib/storage'
 import { getDrawAll, registerCopySource, registerFindSource, subscribeDrawAll } from '../lib/find'
 import { previewKind, type FileSource } from '../lib/filePreview'
 
@@ -38,6 +43,11 @@ interface DiffViewProps {
   onSelectLines?(selection: LineSelection): void
   /** The selection is the range a comment form is open on (github.com adds a blue bar). */
   commenting?: boolean
+  /** Draws the authors column: who last changed each line of the new file. It stays empty until `blame` arrives. */
+  showBlame?: boolean
+  blame?: BlameRange[] | null
+  /** The app's page for a commit, which the name beside a line opens. */
+  commitPath?(sha: string): string
 }
 
 const MARKER: Record<string, string> = { add: '+', del: '-', context: ' ' }
@@ -48,8 +58,42 @@ interface Drag {
   end: number
 }
 
-export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onAddComment, selection, onSelectLines, commenting }: DiffViewProps) {
+/** One row's cell of the authors column: the commit is named on the first line of its run, and every line says it on hover. */
+function BlameCell({ mark, commitPath }: { mark: BlameMark | null | undefined; commitPath?(sha: string): string }) {
+  if (!mark) return <td className="diff-blame" data-find-skip="" />
+  const c = mark.range.commit
+  const uncommitted = c.sha === UNCOMMITTED
+  const who = uncommitted ? 'Not committed' : c.login || c.name || 'Unknown'
+  const title = uncommitted
+    ? 'Changed in the folder and not committed yet'
+    : `${c.summary}\n${[c.name || c.login, c.date && new Date(c.date).toLocaleString(), shortSha(c.sha)].filter(Boolean).join(' · ')}`
+  const href = uncommitted ? undefined : commitPath?.(c.sha)
+  return (
+    <td className={`diff-blame${mark.first ? ' diff-blame-first' : ''}`} data-find-skip="" title={title}>
+      {mark.first && (
+        <span className="diff-blame-label">
+          {uncommitted ? <DotFillIcon size={16} /> : <UserAvatar login={c.login} name={c.name} email={c.email} src={c.avatarUrl} size={16} card={false} />}
+          {href ? (
+            <Link className="diff-blame-who" to={href}>
+              {who}
+            </Link>
+          ) : (
+            <span className="diff-blame-who">{who}</span>
+          )}
+          {c.date && <span className="diff-blame-when">{ageLabel(c.date)}</span>}
+        </span>
+      )}
+    </td>
+  )
+}
+
+/** The line of the new file a row shows, which is the one blame knows about; a removed line has none. */
+const blameLine = (line: DiffLine | null) => (line && (line.type === 'add' || line.type === 'context') ? line.newNo : null)
+
+export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onAddComment, selection, onSelectLines, commenting, showBlame, blame, commitPath }: DiffViewProps) {
   const lang = useMemo(() => languageFor(path), [path])
+  const blameAt = useMemo(() => (showBlame && blame ? blameLookup(blame) : null), [showBlame, blame])
+  const extra = showBlame ? 1 : 0
   const html = useMemo(
     () => lines.map((l) => (l.type === 'hunk' || l.type === 'meta' ? escape(l.content) : highlightLine(l.content, lang))),
     [lines, lang],
@@ -134,10 +178,12 @@ export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onA
   if (split) {
     const rows = buildSplitRows(lines)
     const indexOf = new Map(lines.map((l, i) => [l, i]))
+    const marks = blameAt ? blameMarks(rows.map((r) => blameLine(r.right)), blameAt) : null
     return (
       <div className="diff-scroll">
         <table className={`${tableCls} diff-split`} onMouseOver={onMouseOver}>
           <colgroup>
+            {showBlame && <col className="diff-blame-col" />}
             <col style={{ width: 50 }} />
             <col />
             <col style={{ width: 50 }} />
@@ -148,6 +194,7 @@ export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onA
               if (row.hunk) {
                 return (
                   <tr key={i} className="diff-line hunk">
+                    {showBlame && <BlameCell mark={null} />}
                     <td className="diff-num" data-find-skip="" />
                     <td className="diff-code" colSpan={3} data-find-unit="">
                       {row.hunk.content}
@@ -164,6 +211,7 @@ export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onA
               return (
                 <Fragment key={i}>
                   <tr className="diff-line">
+                    {showBlame && <BlameCell mark={marks?.[i]} commitPath={commitPath} />}
                     <td data-find-skip="" className={`diff-num diff-num-cell ${cls(left)} ${leftSel && `${leftSel} selected-line-left`}`} data-sel-side={leftNo !== null ? 'LEFT' : undefined} data-sel-line={leftNo ?? undefined} {...numProps('LEFT', leftNo)}>
                       {left?.oldNo ?? ''}
                       {addButton('LEFT', leftNo)}
@@ -187,8 +235,8 @@ export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onA
                       dangerouslySetInnerHTML={{ __html: right ? `${MARKER[right.type] ?? ''}${html[indexOf.get(right)!]}` : '' }}
                     />
                   </tr>
-                  {left && after(left, 4)}
-                  {right && right !== left && after(right, 4)}
+                  {left && after(left, 4 + extra)}
+                  {right && right !== left && after(right, 4 + extra)}
                 </Fragment>
               )
             })}
@@ -198,6 +246,7 @@ export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onA
     )
   }
 
+  const marks = blameAt ? blameMarks(lines.map(blameLine), blameAt) : null
   return (
     <div className="diff-scroll">
       <table className={tableCls} onMouseOver={onMouseOver}>
@@ -206,6 +255,7 @@ export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onA
             if (line.type === 'hunk') {
               return (
                 <tr key={i} className="diff-line hunk">
+                  {showBlame && <BlameCell mark={null} />}
                   <td className="diff-num" colSpan={2} data-find-skip="" />
                   <td className="diff-code" colSpan={2} data-find-unit="">
                     {line.content}
@@ -224,6 +274,7 @@ export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onA
                   data-sel-side={anchor?.side}
                   data-sel-line={anchor?.line}
                 >
+                  {showBlame && <BlameCell mark={marks?.[i]} commitPath={commitPath} />}
                   <td data-find-skip="" className={`diff-num ${rowSel}`} {...numProps(anchor?.side ?? 'RIGHT', anchor?.line ?? null)}>
                     {line.oldNo ?? ''}
                   </td>
@@ -234,7 +285,7 @@ export function DiffView({ path, lines, split, wrap = true, renderAfterLine, onA
                   <td data-find-skip="" className={`diff-marker ${rowSel}`}>{MARKER[line.type] ?? ''}</td>
                   <td data-find-unit="" className={`diff-code ${rowSel}`} dangerouslySetInnerHTML={{ __html: html[i] }} />
                 </tr>
-                {after(line, 4)}
+                {after(line, 4 + extra)}
               </Fragment>
             )
           })}
@@ -384,7 +435,27 @@ function missingPatchNote(file: FileDiffInput): string | null {
   return 'Binary file not shown.'
 }
 
-interface FileDiffBoxProps extends Omit<DiffViewProps, 'path' | 'lines'> {
+/** Whether diffs show who last changed each line. One choice for every diff in the app. */
+const BLAME_PREF = 'diffBlame'
+
+/** Turns the authors column of every diff on and off. */
+export function LineAuthorsToggle({ size = 'small' }: { size?: 'small' | 'medium' }) {
+  const [on, setOn] = useSharedPref(BLAME_PREF, false)
+  return (
+    <IconButton
+      className={on ? 'line-authors-on' : undefined}
+      size={size}
+      variant="invisible"
+      icon={PeopleIcon}
+      aria-label="Line authors"
+      aria-pressed={on}
+      description={on ? 'Hide who last changed each line' : 'Show who last changed each line'}
+      onClick={() => setOn(!on)}
+    />
+  )
+}
+
+interface FileDiffBoxProps extends Omit<DiffViewProps, 'path' | 'lines' | 'showBlame' | 'blame' | 'commitPath'> {
   file: FileDiffInput
   actions?: ReactNode
   collapsed?: boolean
@@ -417,6 +488,17 @@ export function FileDiffBox({ file, actions, collapsed, onToggle, id, eager = fa
   const canDiff = !!file.patch
   const mode = !kind ? 'diff' : !canDiff ? 'preview' : (chosenMode ?? (kind === 'image' ? 'preview' : 'diff'))
   const previewing = mode === 'preview' && !!source && !!kind
+  // Who last changed each line of the new file. A deleted file has no new lines to ask about.
+  const [authors] = useSharedPref(BLAME_PREF, false)
+  const showBlame = authors && !!source?.blame && canDiff && file.status !== 'removed' && file.status !== 'deleted'
+  const blame = useQuery({
+    // A folder's file changes under the app: ask again when its diff does.
+    queryKey: ['line-blame', source?.id, file.path, source?.live ? `${file.additions}:${file.deletions}:${file.patch?.length}` : ''],
+    queryFn: () => source!.blame!(file.path),
+    enabled: showBlame && drawn && !collapsed && !tooLarge && !previewing,
+    staleTime: source?.live ? 0 : Infinity,
+    retry: 1,
+  })
 
   useEffect(() => {
     if (drawAll) setDrawn(true)
@@ -490,6 +572,13 @@ export function FileDiffBox({ file, actions, collapsed, onToggle, id, eager = fa
         </span>
         <CopyButton text={file.path} label="Copy file path" />
         <span className="ml-auto flex-center gap-2">
+          {showBlame && !collapsed && !!blame.error && (
+            <Tooltip text={`Couldn’t find who changed these lines: ${blame.error instanceof Error ? blame.error.message : String(blame.error)}`}>
+              <span className="fg-attention flex-center" tabIndex={0}>
+                <AlertIcon size={16} aria-label="Line authors unavailable" />
+              </span>
+            </Tooltip>
+          )}
           {kind && canDiff && !collapsed && (
             <SegmentedControl aria-label="Show this file as" size="small">
               <SegmentedControl.IconButton icon={CodeIcon} aria-label="Display the source diff" selected={mode === 'diff'} onClick={() => setMode('diff')} />
@@ -529,7 +618,7 @@ export function FileDiffBox({ file, actions, collapsed, onToggle, id, eager = fa
         </div>
       ) : drawn ? (
         <div ref={body}>
-          <DiffView path={file.path} lines={lines} {...rest} />
+          <DiffView path={file.path} lines={lines} {...rest} showBlame={showBlame} blame={blame.data} commitPath={source?.commitPath} />
         </div>
       ) : (
         <div ref={standIn} style={{ height: standInHeight ?? lineCount * ROW_HEIGHT }} />

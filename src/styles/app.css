@@ -535,6 +535,33 @@ a.commit-sha:hover { color: var(--fgColor-accent); }
   z-index: 2;
 }
 .diff-line:hover .diff-add-comment { display: inline-flex; }
+/* The authors column: who last changed each line, named on the first line of each run of one commit. Sized by the
+   diff's own width, so a diff in a narrow pane keeps only the pictures. */
+.diff-scroll { container-type: inline-size; }
+.diff-blame, .diff-blame-col { width: 160px; min-width: 160px; max-width: 160px; }
+.diff-blame {
+  padding: 0 8px !important;
+  overflow: hidden;
+  border-right: 1px solid var(--borderColor-muted);
+  background: var(--bgColor-default);
+  font-family: var(--fontStack-sansSerif);
+  font-size: 12px;
+  color: var(--fgColor-muted);
+  white-space: nowrap;
+  user-select: none;
+}
+.diff-blame-first { box-shadow: inset 0 1px 0 var(--borderColor-muted); }
+.diff-blame-label { display: flex; align-items: center; gap: 6px; height: 20px; min-width: 0; }
+.diff-blame-label > img, .diff-blame-label > svg, .diff-blame-label > .avatar-initials { flex: none; }
+.diff-blame-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fgColor-default); }
+a.diff-blame-who:hover { color: var(--fgColor-accent); }
+.diff-blame-when { flex: none; font-variant-numeric: tabular-nums; }
+@container (max-width: 640px) {
+  .diff-blame, .diff-blame-col { width: 32px; min-width: 32px; max-width: 32px; }
+  .diff-blame-who, .diff-blame-when { display: none; }
+}
+/* The toolbar button that turns the column on, while it's on. */
+.line-authors-on { color: var(--fgColor-accent) !important; background: var(--bgColor-accent-muted) !important; }
 .diff-thread-row > td { padding: 0 !important; }
 .diff-thread {
   margin: 8px 16px 8px 8px;
@@ -1897,7 +1924,7 @@ a.project-table-title-text:hover { color: var(--fgColor-accent); }
 }
 .diff-table .selected-line.selected-line-top::after { border-top: 1px solid var(--borderColor-attention-muted); }
 .diff-table .selected-line.selected-line-bottom::after { border-bottom: 1px solid var(--borderColor-attention-muted); }
-.diff-table:not(.diff-split) tr > .selected-line:first-child::after, .diff-table .selected-line.selected-line-left::after { border-left: 1px solid var(--borderColor-attention-muted); }
+.diff-table:not(.diff-split) tr > .selected-line:first-child::after, .diff-table:not(.diff-split) tr > .diff-blame + .selected-line::after, .diff-table .selected-line.selected-line-left::after { border-left: 1px solid var(--borderColor-attention-muted); }
 .diff-table:not(.diff-split) tr > .selected-line:last-child::after, .diff-table .selected-line.selected-line-right::after { border-right: 1px solid var(--borderColor-attention-muted); }
 /* While a comment form is open on the lines, a blue bar marks them. */
 .diff-table.is-commenting .selected-line.diff-code::before { content: ''; position: absolute; top: 0; left: -1px; width: 4px; height: 100%; background: var(--bgColor-accent-emphasis); }

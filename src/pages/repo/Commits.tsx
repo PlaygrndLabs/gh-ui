@@ -13,7 +13,7 @@ import { readPref, writePref } from '../../lib/storage'
 import { BranchPicker } from '../../components/BranchPicker'
 import { UserCard } from '../../components/UserCard'
 import { Blankslate, CommitHeadline, CopyButton, DiffStat, ErrorBox, Loading, UserAvatar, titleParts } from '../../components/Bits'
-import { FileDiffBox } from '../../components/DiffView'
+import { FileDiffBox, LineAuthorsToggle } from '../../components/DiffView'
 import { githubSource } from '../../lib/filePreview'
 import { scrollContentToTop } from '../../lib/scroll'
 
@@ -491,6 +491,7 @@ export function CommitPage() {
         </div>
       </div>
       <div className="commit-diff-toolbar">
+        <LineAuthorsToggle size="medium" />
         <ActionMenu>
           <ActionMenu.Anchor>
             <IconButton variant="invisible" icon={GearIcon} aria-label="Open diff view settings" />

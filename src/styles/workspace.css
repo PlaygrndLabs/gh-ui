@@ -257,7 +257,7 @@ button.ws-row:hover, a.ws-row:hover, .ws-row-file:hover { color: var(--ws-text);
 /* Sticky headers stop at the scroller's padding: pull them up over it, so no code shows above a file's name. */
 .ws-diff .file-diff-header { top: -12px; }
 .ws-commit-files { display: flex; flex: 1; flex-direction: column; min-height: 0; border-right: 1px solid var(--ws-line); }
-.ws-commit-files-head { flex: none; padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--ws-muted); border-bottom: 1px solid var(--ws-line); }
+.ws-commit-files-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 45px; flex: none; padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--ws-muted); border-bottom: 1px solid var(--ws-line); }
 .ws-file-row { font-size: 12px; }
 .ws-file-path { display: flex; flex: 1; min-width: 0; white-space: nowrap; }
 .ws-file-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ws-muted); }
