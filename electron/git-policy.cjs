@@ -50,6 +50,8 @@ const RULES = {
   tag: { flags: ['--points-at'], args: 'any' },
   'rev-parse': { flags: ['--abbrev-ref', '-q', '--verify'], args: 'any' },
   'ls-tree': { flags: ['-r', '--name-only'], args: 'any' },
+  // Who last changed each line of one file, at a revision or as it is in the folder.
+  blame: { flags: ['--porcelain'], args: 'any', paths: true },
   'merge-base': { args: 'any' },
   // Only writes objects: the merge is worked out without touching the folder, the index or any branch.
   'merge-tree': { flags: ['--write-tree', '--name-only', '--no-messages', '-z'], args: 'any' },

@@ -11,7 +11,7 @@ import { readPref, writePref } from '../../lib/storage'
 import { BranchPicker } from '../../components/BranchPicker'
 import { Composer } from '../../components/Composer'
 import { Blankslate, DiffStat, ErrorBox, Loading, UserAvatar } from '../../components/Bits'
-import { FileDiffBox } from '../../components/DiffView'
+import { FileDiffBox, LineAuthorsToggle } from '../../components/DiffView'
 import { githubSource } from '../../lib/filePreview'
 import { PullStateIcon } from '../../components/Status'
 import { openExternal } from '../../lib/platform'
@@ -337,6 +337,7 @@ function CompareForm() {
                 with <strong>{plural(additions, 'addition')}</strong> and <strong>{plural(deletions, 'deletion')}</strong>.
               </span>
             </div>
+            <LineAuthorsToggle />
             <SegmentedControl aria-label="Diff view" size="small" onChange={(i) => (setSplit(i === 0), writePref('diffSplit', i === 0))}>
               <SegmentedControl.Button selected={split}>Split</SegmentedControl.Button>
               <SegmentedControl.Button selected={!split}>Unified</SegmentedControl.Button>

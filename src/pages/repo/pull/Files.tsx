@@ -41,7 +41,7 @@ import { contentElementById, cssId } from '../../../lib/scroll'
 import { currentIndex } from '../../../lib/scrollspy'
 import type { DiffLine, LineSelection } from '../../../lib/diff'
 import { parseSuggestions } from '../../../lib/suggestions'
-import { FileDiffBox, lineAnchor, anchorKey, type DiffSide } from '../../../components/DiffView'
+import { FileDiffBox, LineAuthorsToggle, lineAnchor, anchorKey, type DiffSide } from '../../../components/DiffView'
 import { githubSource } from '../../../lib/filePreview'
 import { Composer } from '../../../components/Composer'
 import type { SuggestionContext } from '../../../components/Markdown'
@@ -449,6 +449,7 @@ export function FilesChanged({ pr, defaultTreeWidth = 296 }: { pr: PullRequest; 
             </ActionList>
           </ActionMenu.Overlay>
         </ActionMenu>
+        <LineAuthorsToggle />
         <span className="ml-auto flex-center gap-2 text-small fg-muted">
           <span style={{ width: 80 }}>
             <ProgressBar progress={all.length ? (viewedCount / all.length) * 100 : 0} aria-label="Files viewed" barSize="small" />

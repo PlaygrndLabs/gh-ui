@@ -8,7 +8,7 @@ import { isNative } from '../../lib/platform'
 import { pullSearch, type PullFilter } from '../../lib/pullSearch'
 import { useRepo } from '../../lib/repo'
 import { ErrorBox, Loading } from '../../components/Bits'
-import { FileDiffBox } from '../../components/DiffView'
+import { FileDiffBox, LineAuthorsToggle } from '../../components/DiffView'
 import { githubSource } from '../../lib/filePreview'
 import { firstLine, shortSha } from '../../lib/format'
 import { PullsPage } from '../repo/Pulls'
@@ -137,6 +137,7 @@ export function PullCommitsPane({ pr }: { pr: PullRequest }) {
           <Link className="ml-auto" to={`${base}/files`}>
             Show all changes
           </Link>
+          <LineAuthorsToggle />
         </div>
         {commit.isLoading ? (
           <Loading />
