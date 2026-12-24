@@ -55,8 +55,10 @@ jobs:
       matrix:
         # Add a row to build for another platform (and its target flags).
         include:
+          # An Intel runner: jobs for the arm64 ones (macos-latest) were cancelled unstarted
+          # for lack of capacity. It still builds both architectures.
           - name: macos
-            runner: macos-latest
+            runner: macos-26-intel
             flags: --mac dmg zip --arm64 --x64
     runs-on: ${{ matrix.runner }}
     steps:
@@ -81,7 +83,8 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          app=release/mac-arm64/gh-ui.app
+          # The x64 app, the one the Intel runner can launch.
+          app=release/mac/gh-ui.app
           codesign --verify --deep --strict "$app"
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
           GH_UI_SMOKE_TEST=1 perl -e 'alarm 120; exec @ARGV' "$app/Contents/MacOS/gh-ui" | tee smoke.json
